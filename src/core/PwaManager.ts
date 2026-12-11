@@ -5,6 +5,38 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+export const CACHE_PREFIX = 'sea-of-cortez-';
+export const APP_ID_MARKER = '<meta name="app-id" content="sea-of-cortez">';
+
+export interface SwCacheInfo {
+  buildVersion: string;
+  buildCacheHash: string;
+  activeSwHash: string | null;
+  cacheVerified: boolean;
+}
+
+/**
+ * Pure validation predicate matching the generated Service Worker's navigation refresh check:
+ * rejects failed responses, redirects (e.g. captive portals), and HTML missing the app-id marker.
+ */
+export function isValidNavigationResponse(
+  resp: { ok: boolean; redirected: boolean } | null | undefined,
+  html: string,
+  marker: string = APP_ID_MARKER,
+): boolean {
+  if (!resp || !resp.ok || resp.redirected) return false;
+  return html.includes(marker);
+}
+
+export function getBuildVersion(): string {
+  return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
+}
+
+export function getBuildCacheHash(): string {
+  if (import.meta.env?.DEV) return 'dev';
+  return typeof __SW_CACHE_HASH__ === 'string' ? __SW_CACHE_HASH__ : 'dev';
+}
+
 export interface PwaListeners {
   onInstallAvailabilityChange?: (available: boolean) => void;
   onOfflineReady?: () => void;
@@ -54,6 +86,67 @@ export class PwaManager {
     await promptEvent.prompt();
     const { outcome } = await promptEvent.userChoice;
     return outcome;
+  }
+
+  /**
+   * Queries the active Service Worker (and Cache Storage) to confirm the exact
+   * precached SW hash currently stored on the device.
+   */
+  async getSwCacheInfo(
+    cacheStorage: Pick<CacheStorage, 'keys'> | undefined = typeof caches !== 'undefined'
+      ? caches
+      : undefined,
+  ): Promise<SwCacheInfo> {
+    const buildVersion = getBuildVersion();
+    const buildCacheHash = getBuildCacheHash();
+    let activeSwHash: string | null = null;
+
+    // 1. Ask the controlling Service Worker directly if present
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+      activeSwHash = await new Promise<string | null>((resolve) => {
+        const timer = setTimeout(() => resolve(null), 600);
+        try {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = (ev) => {
+            clearTimeout(timer);
+            const hash = ev.data && typeof ev.data.hash === 'string' ? ev.data.hash : null;
+            resolve(hash);
+          };
+          navigator.serviceWorker.controller?.postMessage({ type: 'GET_SW_INFO' }, [channel.port2]);
+        } catch {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+    }
+
+    // 2. Also inspect Cache Storage keys directly (works even right after install before reload)
+    let cacheKeys: string[] = [];
+    if (cacheStorage && typeof cacheStorage.keys === 'function') {
+      try {
+        cacheKeys = await cacheStorage.keys();
+      } catch {
+        cacheKeys = [];
+      }
+    }
+
+    const appCaches = cacheKeys.filter((k) => k.startsWith(CACHE_PREFIX));
+    if (!activeSwHash && appCaches.length > 0) {
+      const latestKey = appCaches[appCaches.length - 1];
+      activeSwHash = latestKey.slice(CACHE_PREFIX.length);
+    }
+
+    const expectedKey = `${CACHE_PREFIX}${buildCacheHash}`;
+    const cacheVerified =
+      buildCacheHash !== 'dev' &&
+      (appCaches.includes(expectedKey) || activeSwHash === buildCacheHash);
+
+    return {
+      buildVersion,
+      buildCacheHash,
+      activeSwHash,
+      cacheVerified,
+    };
   }
 
   /**

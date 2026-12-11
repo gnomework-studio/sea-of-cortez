@@ -6,7 +6,12 @@ import {
   findNewlyReachedMilestone,
   getExplorerRank,
 } from '../core/CombineEngine';
-import { PwaManager } from '../core/PwaManager';
+import {
+  getBuildCacheHash,
+  getBuildVersion,
+  PwaManager,
+  type SwCacheInfo,
+} from '../core/PwaManager';
 import { createFreshSave, SaveManager } from '../core/SaveManager';
 import { CATEGORIES, ELEMENT_MAP, ELEMENTS, MILESTONES } from '../data/elements';
 import { BASE_ELEMENT_IDS } from '../data/recipes';
@@ -49,6 +54,12 @@ export class GameApp {
   private journalCategory: FilterCategoryId = 'all';
   private journalShowAll = false;
   private storagePersisted: boolean | null = null;
+  private swCacheInfo: SwCacheInfo = {
+    buildVersion: getBuildVersion(),
+    buildCacheHash: getBuildCacheHash(),
+    activeSwHash: null,
+    cacheVerified: false,
+  };
 
   private boardDom = new Map<number, HTMLElement>();
   private highlightedTargetEl: HTMLElement | null = null;
@@ -90,6 +101,7 @@ export class GameApp {
   private milestoneModalEl!: HTMLElement;
   private installRowEl!: HTMLElement;
   private storageStatusEl!: HTMLElement;
+  private settingsVersionEl!: HTMLElement;
 
   constructor(root: HTMLElement, saveManager = new SaveManager(), pwaManager?: PwaManager) {
     this.root = root;
@@ -102,8 +114,14 @@ export class GameApp {
       pwaManager ??
       new PwaManager({
         onInstallAvailabilityChange: () => this.syncSettingsUI(),
-        onOfflineReady: () => this.showQuietToast('📴 Ready to play 100% offline!'),
-        onUpdateReady: () => this.showQuietToast('✨ New version ready — reload to update!'),
+        onOfflineReady: () => {
+          void this.refreshSwCacheInfo();
+          this.showQuietToast('📴 Ready to play 100% offline!');
+        },
+        onUpdateReady: () => {
+          void this.refreshSwCacheInfo();
+          this.showQuietToast('✨ New version ready — reload to update!');
+        },
         onPersistentStorageResult: (persisted) => {
           this.storagePersisted = persisted;
           this.syncSettingsUI();
@@ -131,6 +149,7 @@ export class GameApp {
 
     // Register offline Service Worker & request persistent storage on first launch
     this.pwaManager.registerServiceWorker();
+    void this.refreshSwCacheInfo();
     if (!this.state.storagePersistRequested) {
       this.state.storagePersistRequested = true;
       this.saveState();
@@ -339,7 +358,7 @@ export class GameApp {
               </button>
               <div id="reset-note" class="reset-note">Protected by long-press so progress is never lost by accident.</div>
             </div>
-            <div class="settings-version">Sea of Cortez · v${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0'}</div>
+            <div id="settings-version" class="settings-version">Sea of Cortez · v${getBuildVersion()} · sw #${getBuildCacheHash()}</div>
           </div>
         </div>
       </div>
@@ -393,6 +412,7 @@ export class GameApp {
     this.milestoneModalEl = this.byId('milestone-modal');
     this.installRowEl = this.byId('install-row');
     this.storageStatusEl = this.byId('storage-status');
+    this.settingsVersionEl = this.byId('settings-version');
   }
 
   private isPortraitStacked(): boolean {
@@ -1152,6 +1172,11 @@ export class GameApp {
     this.confetti.launch();
   }
 
+  private async refreshSwCacheInfo(): Promise<void> {
+    this.swCacheInfo = await this.pwaManager.getSwCacheInfo();
+    this.syncSettingsUI();
+  }
+
   // ==================== SETTINGS & LONG-PRESS RESET ====================
   private syncSettingsUI(): void {
     const soundBtn = this.byId('btn-sound-toggle');
@@ -1173,6 +1198,15 @@ export class GameApp {
     } else {
       this.storageStatusEl.textContent =
         'Progress auto-saves locally. Add to Home Screen in Chrome for full offline play!';
+    }
+
+    const { buildVersion, buildCacheHash, activeSwHash, cacheVerified } = this.swCacheInfo;
+    if (cacheVerified) {
+      this.settingsVersionEl.textContent = `v${buildVersion} · sw #${buildCacheHash} · cached ✓`;
+    } else if (activeSwHash && activeSwHash !== buildCacheHash) {
+      this.settingsVersionEl.textContent = `v${buildVersion} · build #${buildCacheHash} · active sw #${activeSwHash}`;
+    } else {
+      this.settingsVersionEl.textContent = `v${buildVersion} · sw #${buildCacheHash}`;
     }
   }
 
@@ -1244,6 +1278,7 @@ export class GameApp {
 
     this.byId('btn-settings').addEventListener('click', () => {
       this.syncSettingsUI();
+      void this.refreshSwCacheInfo();
       this.settingsModalEl.classList.add('open');
     });
     this.byId('btn-settings-close').addEventListener('click', () =>

@@ -7,7 +7,11 @@ import {
   recipeKey,
   validateRecipeGraph,
 } from '../src/core/CombineEngine';
-import { PwaManager } from '../src/core/PwaManager';
+import {
+  APP_ID_MARKER,
+  isValidNavigationResponse,
+  PwaManager,
+} from '../src/core/PwaManager';
 import { createFreshSave, migrateSave, SAVE_STORAGE_KEY, SaveManager } from '../src/core/SaveManager';
 import { ELEMENT_MAP, ELEMENTS } from '../src/data/elements';
 import { BASE_ELEMENT_IDS, RECIPES } from '../src/data/recipes';
@@ -250,5 +254,29 @@ describe('PwaManager persistent storage', () => {
 
     // Unavailable storage API -> resolves cleanly to false
     expect(await pwa.requestPersistentStorage(undefined)).toBe(false);
+  });
+
+  it('validates navigation refresh responses against non-ok, redirects, and missing app-id marker', () => {
+    const validHtml = `<!doctype html><html><head>${APP_ID_MARKER}</head><body></body></html>`;
+    const captivePortalHtml = '<!doctype html><html><head><title>Hotel Wi-Fi Login</title></head></html>';
+
+    expect(isValidNavigationResponse({ ok: true, redirected: false }, validHtml)).toBe(true);
+    expect(isValidNavigationResponse({ ok: false, redirected: false }, validHtml)).toBe(false);
+    expect(isValidNavigationResponse({ ok: true, redirected: true }, validHtml)).toBe(false);
+    expect(isValidNavigationResponse({ ok: true, redirected: false }, captivePortalHtml)).toBe(false);
+    expect(isValidNavigationResponse(null, validHtml)).toBe(false);
+  });
+
+  it('reads active Service Worker cache hash from Cache Storage for Settings display', async () => {
+    const pwa = new PwaManager();
+    const info = await pwa.getSwCacheInfo({
+      keys: vi.fn().mockResolvedValue(['other-cache', 'sea-of-cortez-abc123def456']),
+    });
+    expect(info.buildVersion).toBe('0.1.0');
+    expect(info.activeSwHash).toBe('abc123def456');
+
+    const noCacheInfo = await pwa.getSwCacheInfo(undefined);
+    expect(noCacheInfo.activeSwHash).toBeNull();
+    expect(noCacheInfo.cacheVerified).toBe(false);
   });
 });
