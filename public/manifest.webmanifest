@@ -1,0 +1,32 @@
+{
+  "name": "Sea of Cortez: Ocean Discovery",
+  "short_name": "Sea of Cortez",
+  "description": "A calm, offline Baja California & Sea of Cortez marine life discovery and merge game with 180 wonders and a Field Journal.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e6f7f8",
+  "theme_color": "#0f8b8d",
+  "categories": ["games", "education", "entertainment"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
