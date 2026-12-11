@@ -339,6 +339,7 @@ export class GameApp {
               </button>
               <div id="reset-note" class="reset-note">Protected by long-press so progress is never lost by accident.</div>
             </div>
+            <div class="settings-version">Sea of Cortez · v${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0'}</div>
           </div>
         </div>
       </div>

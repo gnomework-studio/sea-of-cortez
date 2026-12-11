@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
+  version: string;
+};
 
 /**
  * Generates an offline-first Service Worker (`dist/sw.js`) at build time
@@ -114,6 +119,9 @@ self.addEventListener('fetch', (event) => {
 
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   plugins: [seaOfCortezOfflinePwaPlugin()],
   build: {
     target: 'es2022',

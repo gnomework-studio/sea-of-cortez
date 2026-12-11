@@ -1257,6 +1257,15 @@ input {
   min-height: 16px;
 }
 
+.settings-version {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  opacity: 0.72;
+  margin-top: 12px;
+}
+
 /* Milestone Modal */
 .milestone-card {
   text-align: center;
